@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Микроэлементы</title>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#14262b;--mute:#64767a;--line:#d5dfde;--acc:#0f6b66;--bad:#b3403a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b1e;--card:#182a2e;--ink:#e6efee;--mute:#90a5a7;--line:#2b4146;--acc:#4fc3b8;--bad:#ef8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Golos Text',system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 160px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}
+small{color:var(--mute);font-size:13px}
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.grow{flex:1;min-width:0}
+.el{width:48px;height:52px;border:2px solid var(--c);border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:20px;color:var(--c);flex:none}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0 2px}
+.bar i{display:block;height:100%;background:var(--c)}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:11px 14px}
+input,select{width:100%}
+label{display:block;margin:10px 0;font-size:14px}
+.main{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+.del{color:var(--bad)}
+.btns{display:flex;gap:8px;margin-top:14px}.btns button{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;padding:14px 0;font-size:13px;color:var(--mute)}
+nav .on,.seg .on{color:var(--acc);font-weight:700}
+.fab{position:fixed;right:max(16px,calc(50% - 224px));bottom:calc(72px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;font-size:30px;padding:0}
+#modal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:2}
+#modal[hidden]{display:none}
+#modal>div{background:var(--bg);width:100%;max-width:480px;margin:auto auto 0;max-height:90%;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+.seg{display:flex;gap:8px;margin:12px 0}.seg button{flex:1}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-size:12px;text-align:center}
+td{padding:9px 2px;border-radius:5px;min-width:38px}
+th{font-weight:500;color:var(--mute)}th.sel{color:var(--ink);font-weight:700}
+</style>
+</head>
+<body>
+<main id="view"></main>
+<div id="modal" hidden><div id="box"></div></div>
+<nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=s=>Math.max(0,parseFloat(String(s).replace(',','.'))||0);
+const fmt=n=>(Math.round(n*10)/10).toLocaleString('ru');
+const day=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const G=[['zn','Цинк','мг',15],['mg','Магний','мг',420],['d','Витамин D','мкг',15],['se','Селен','мкг',55],['i','Йод','мкг',150]].map(([id,name,unit,target])=>({id,name,unit,target}));
+const P=[['Тыквенные семечки',{zn:7.5,mg:540}],['Подсолнечные семечки',{zn:5,mg:325}],['Арахис',{zn:3.3,mg:172}],['Овсянка',{zn:2.75,se:32.5}],['Яйца',{zn:1.3,d:2.25,se:32.5,i:45}],['Миндаль',{mg:270}],['Гречка (сухая)',{mg:215}],['Сельдь',{d:15}],['Скумбрия',{d:13,se:42.5}],['Сардины',{d:4.5,se:47.5}],['Молоко обогащённое',{d:1.5}],['Куриное мясо',{se:22.5}],['Треска',{i:125}],['Натуральный йогурт',{i:22.5}],['Молоко',{i:16}],['Йодированная соль',{i:2000}]].map(([name,v],n)=>({id:'p'+n,name,v}));
+const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
+const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{alert('Браузер не даёт сохранить данные')}};
+let S=load('micro',{goals:G,products:P,log:[],ts:0}),C=load('micro-cfg',{url:'',key:'',dirty:false});
+let tab='home',mode='d',sel=null,status='';
+
+function save(){S.ts=Date.now();C.dirty=true;keep('micro',S);keep('micro-cfg',C);render();sync()}
+let busy=false;
+async function sync(){
+  if(!C.url||busy)return;busy=true;
+  try{
+    const r=await(await fetch(C.url+'?key='+encodeURIComponent(C.key))).json();
+    if(r.error)throw r.error;
+    if(r.state&&r.state.ts>S.ts){S=r.state;C.dirty=false;keep('micro',S)}
+    else if(C.dirty||!r.state){
+      if(!r.state&&!S.ts){S.ts=Date.now();keep('micro',S)}
+      const ts=S.ts;
+      const w=await(await fetch(C.url,{method:'POST',body:JSON.stringify({key:C.key,state:S})})).json();
+      if(w.error)throw w.error;
+      if(S.ts===ts)C.dirty=false;else setTimeout(sync,500);
+    }
+    keep('micro-cfg',C);status='Сохранено в Google Таблице';
+  }catch(e){status='Нет связи с таблицей, данные пока на телефоне'}
+  busy=false;if($('#modal').hidden&&tab!=='set')render();
+}
+
+const color=i=>`hsl(${[190,135,38,275,335,215,15,90][i%8]} 55% 45%)`;
+const sym=g=>({zn:'Zn',mg:'Mg',d:'D',se:'Se',i:'I'}[g.id]||esc(g.name.slice(0,2)));
+const total=(date,id)=>S.log.filter(e=>e.date===date).reduce((s,e)=>s+(e.v[id]||0)*e.g/100,0);
+
+const views={
+home(){
+  const t=day(),list=S.log.filter(e=>e.date===t);
+  return `<h1>Сегодня</h1><small>${new Date().toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'})}${status?'. '+status:''}</small>`+
+  S.goals.map((g,i)=>{const x=total(t,g.id),p=x/g.target*100;return `<div class="row" style="--c:${color(i)}"><div class="el">${sym(g)}</div><div class="grow"><b>${esc(g.name)}</b><div class="bar"><i style="width:${Math.min(p,100)}%"></i></div><small>${fmt(x)} из ${fmt(g.target)} ${g.unit}, ${Math.round(p)}%</small></div></div>`}).join('')+
+  `<h2>Рацион за день</h2>`+(list.map(e=>`<div class="row"><div class="grow">${esc(e.name)}<br><small>${fmt(e.g)} г</small></div><button class="del" data-a="unlog" data-id="${e.id}">Убрать</button></div>`).join('')||'<small>Пока пусто. Нажмите «+», чтобы добавить продукт.</small>')+
+  `<button class="main fab" data-a="add" aria-label="Добавить продукт">+</button>`},
+prod(){
+  return `<h1>Продукты</h1><small>Значения на 100 г</small>`+[...S.products].sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>`<div class="row" data-a="prod" data-id="${p.id}"><div class="grow"><b>${esc(p.name)}</b><br><small>${S.goals.filter(g=>p.v[g.id]).map(g=>`${sym(g)} ${fmt(p.v[g.id])} ${g.unit}`).join(', ')||'нет значений'}</small></div></div>`).join('')+`<button class="main fab" data-a="prod" aria-label="Новый продукт">+</button>`},
+stat(){
+  const now=new Date(),cols=[];
+  for(let k=mode==='d'?6:5;k>=0;k--){
+    let a=new Date(now.getFullYear(),now.getMonth(),now.getDate()),b,label;
+    if(mode==='m'){a=new Date(now.getFullYear(),now.getMonth()-k,1);b=new Date(a.getFullYear(),a.getMonth()+1,0);label=a.toLocaleDateString('ru',{month:'short'})}
+    else{
+      if(mode==='w'){a.setDate(a.getDate()-(a.getDay()+6)%7-7*k);b=new Date(a);b.setDate(b.getDate()+6)}
+      else{a.setDate(a.getDate()-k);b=a}
+      label=a.toLocaleDateString('ru',{day:'2-digit',month:'2-digit'})}
+    const dates=[...new Set(S.log.map(e=>e.date))].filter(d=>d>=day(a)&&d<=day(b));
+    cols.push({label,dates});
+  }
+  const avg=(c,g)=>c.dates.reduce((s,d)=>s+total(d,g.id),0)/c.dates.length;
+  const n=sel??cols.length-1,c=cols[n];
+  return `<h1>Статистика</h1><div class="seg">${[['d','Дни'],['w','Недели'],['m','Месяцы']].map(([m,l])=>`<button class="${m===mode?'on':''}" data-a="mode" data-id="${m}">${l}</button>`).join('')}</div><small>Процент от цели, для недель и месяцев в среднем за день с записями</small>
+  <table><tr><th></th>${cols.map((c,i)=>`<th class="${i===n?'sel':''}" data-a="col" data-id="${i}">${c.label}</th>`).join('')}</tr>${S.goals.map((g,i)=>`<tr><th>${sym(g)}</th>${cols.map((c,j)=>{const p=c.dates.length?Math.round(avg(c,g)/g.target*100):null;return `<td data-a="col" data-id="${j}" style="background:${p===null?'var(--card)':`color-mix(in srgb,${color(i)} ${Math.min(p,100)*.6}%,var(--card))`}">${p??'–'}</td>`}).join('')}</tr>`).join('')}</table>
+  <h2>Дефицит: ${c.label}</h2>`+(!c.dates.length?'<small>За этот период нет записей.</small>':S.goals.map(g=>[g,g.target-avg(c,g)]).filter(x=>x[1]>.05).sort((a,b)=>b[1]/b[0].target-a[1]/a[0].target).map(([g,l])=>`<div class="row"><div class="grow">${esc(g.name)}</div><b class="del">−${fmt(l)} ${g.unit} (${Math.round(l/g.target*100)}%)</b></div>`).join('')||'<small>Все цели выполнены.</small>')},
+set(){
+  return `<h1>Настройки</h1><h2>Цели на день</h2>`+S.goals.map(g=>`<div class="row" data-a="goal" data-id="${g.id}"><div class="grow">${esc(g.name)}</div><b>${fmt(g.target)} ${g.unit}</b></div>`).join('')+`<div class="btns"><button data-a="goal">Добавить цель</button></div>
+  <h2>Google Таблица</h2><label>Адрес веб-приложения Apps Script<input id="url" value="${esc(C.url)}" placeholder="https://script.google.com/…/exec"></label><label>Ключ<input id="key" value="${esc(C.key)}"></label><div class="btns"><button class="main" data-a="connect">Подключить</button></div><small>${status}</small>`}
+};
+function render(){
+  $('#view').innerHTML=views[tab]();
+  $('#nav').innerHTML=[['home','Сегодня'],['prod','Продукты'],['stat','Статистика'],['set','Настройки']].map(([t,l])=>`<button class="${t===tab?'on':''}" data-a="tab" data-id="${t}">${l}</button>`).join('');
+}
+const open=h=>{$('#box').innerHTML=h;$('#modal').hidden=false};
+const close=()=>{$('#modal').hidden=true;render()};
+const fields=(v={})=>S.goals.map(g=>`<label>${esc(g.name)}, ${g.unit} на 100 г<input inputmode="decimal" data-g="${g.id}" value="${v[g.id]||''}" placeholder="0"></label>`).join('');
+const readProduct=old=>{const name=$('#name').value.trim();if(!name){alert('Введите название');return}const v={...old};document.querySelectorAll('[data-g]').forEach(i=>v[i.dataset.g]=num(i.value));return{name,v}};
+function upsert(list,item){const i=list.findIndex(x=>x.id===item.id);i<0?list.push(item):list[i]=item}
+
+const actions={
+tab(id){tab=id;sel=null;render();scrollTo(0,0)},
+mode(id){mode=id;sel=null;render()},
+col(id){sel=+id;render()},
+close,
+add(){
+  open(`<h2>Добавить в рацион</h2><label>Продукт<select id="pick"><option value="">Свой новый продукт</option>${[...S.products].sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><div id="own"><label>Название<input id="name"></label>${fields()}</div><label>Съедено, г<input id="grams" inputmode="decimal"></label><div class="btns"><button data-a="close">Отмена</button><button id="keep" data-a="keepNew">Сохранить</button><button class="main" data-a="eat">+ В рацион</button></div>`);
+  $('#pick').onchange=e=>{$('#own').hidden=$('#keep').hidden=!!e.target.value};
+},
+keepNew(){
+  const p=readProduct();if(!p)return;
+  p.id=uid();S.products.push(p);save();
+  $('#pick').add(new Option(p.name,p.id));$('#pick').value=p.id;$('#pick').onchange({target:$('#pick')});
+},
+eat(){
+  const p=S.products.find(x=>x.id===$('#pick').value)||readProduct(),g=num($('#grams').value);
+  if(!p)return;if(!g)return alert('Укажите, сколько граммов съедено');
+  S.log.push({id:uid(),date:day(),name:p.name,g,v:{...p.v}});$('#modal').hidden=true;save();
+},
+unlog(id){S.log=S.log.filter(e=>e.id!==id);save()},
+prod(id){
+  const p=S.products.find(x=>x.id===id);
+  open(`<h2>${p?'Изменить продукт':'Новый продукт'}</h2><label>Название<input id="name" value="${p?esc(p.name):''}"></label>${fields(p?.v)}<div class="btns"><button data-a="close">Отмена</button>${p?`<button class="del" data-a="dropProd" data-id="${id}">Удалить</button>`:''}<button class="main" data-a="saveProd" data-id="${id||''}">Сохранить</button></div>`);
+},
+saveProd(id){const p=readProduct(S.products.find(x=>x.id===id)?.v);if(!p)return;upsert(S.products,{id:id||uid(),...p});$('#modal').hidden=true;save()},
+dropProd(id){if(!confirm('Удалить продукт? Записи в рационе останутся.'))return;S.products=S.products.filter(p=>p.id!==id);$('#modal').hidden=true;save()},
+goal(id){
+  const g=S.goals.find(x=>x.id===id)||{name:'',unit:'мг',target:''};
+  open(`<h2>${id?'Изменить цель':'Новая цель'}</h2><label>Название<input id="name" value="${esc(g.name)}"></label><label>Норма в день<input id="target" inputmode="decimal" value="${g.target}"></label><label>Единица<select id="unit">${['мг','мкг','г'].map(u=>`<option ${u===g.unit?'selected':''}>${u}</option>`).join('')}</select></label><div class="btns"><button data-a="close">Отмена</button>${id?`<button class="del" data-a="dropGoal" data-id="${id}">Удалить</button>`:''}<button class="main" data-a="saveGoal" data-id="${id||''}">Сохранить</button></div>`);
+},
+saveGoal(id){const name=$('#name').value.trim(),target=num($('#target').value);if(!name||!target)return alert('Заполните название и норму');upsert(S.goals,{id:id||uid(),name,target,unit:$('#unit').value});$('#modal').hidden=true;save()},
+dropGoal(id){if(!confirm('Удалить цель?'))return;S.goals=S.goals.filter(g=>g.id!==id);$('#modal').hidden=true;save()},
+connect(){if($('#url').value.trim()!==C.url)S.ts=0;C.url=$('#url').value.trim();C.key=$('#key').value.trim();keep('micro-cfg',C);status='Подключаюсь…';render();sync()}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.id)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if($('#modal').hidden)render();sync()}});
+addEventListener('online',sync);
+render();sync();
+</script>
+</body>
+</html>
