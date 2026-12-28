@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Микроэлементы</title>
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;700&display=swap" rel="stylesheet">
@@ -10,8 +10,9 @@
 :root{color-scheme:light;--bg:#eef2f1;--card:#fff;--ink:#14262b;--mute:#64767a;--line:#d5dfde;--acc:#0f6b66;--bad:#b3403a}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b1e;--card:#182a2e;--ink:#e6efee;--mute:#90a5a7;--line:#2b4146;--acc:#4fc3b8;--bad:#ef8a80}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Golos Text',system-ui,sans-serif}
-main{max-width:480px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 160px}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;touch-action:pan-x pan-y}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.4 'Golos Text',system-ui,sans-serif}
+main{flex:1;min-height:0;width:100%;overflow-y:auto;overscroll-behavior:contain;padding:calc(16px + env(safe-area-inset-top)) max(16px,calc(50% - 224px)) 100px}
 h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px}
 small{color:var(--mute);font-size:13px}
 .row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -25,7 +26,7 @@ label{display:block;margin:10px 0;font-size:14px}
 .main{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
 .del{color:var(--bad)}
 .btns{display:flex;gap:8px;margin-top:14px}.btns button{flex:1}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;border:0;border-radius:0;padding:14px 0;font-size:13px;color:var(--mute)}
 nav .on,.seg .on{color:var(--acc);font-weight:700}
 .fab{position:fixed;right:max(16px,calc(50% - 224px));bottom:calc(72px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;font-size:30px;padding:0}
@@ -76,6 +77,23 @@ async function sync(){
   busy=false;if($('#modal').hidden&&tab!=='set')render();
 }
 
+async function manual(up){
+  if(!C.url)return alert('Сначала подключите таблицу');
+  if(busy)return alert('Идёт синхронизация, повторите через пару секунд');
+  if(!confirm(up?'Заменить данные в таблице данными с телефона?':'Заменить данные на телефоне данными из таблицы?'))return;
+  busy=true;status=up?'Выгружаю…':'Загружаю…';render();
+  try{
+    if(up)S.ts=Date.now();
+    const res=up?await fetch(C.url,{method:'POST',body:JSON.stringify({key:C.key,state:S})}):await fetch(C.url+'?key='+encodeURIComponent(C.key));
+    const a=await res.json();
+    if(a.error)throw a.error;
+    if(!up){if(!a.state)throw 'empty';S=a.state}
+    C.dirty=false;keep('micro',S);keep('micro-cfg',C);
+    status=up?'Данные выгружены в таблицу':'Данные загружены из таблицы';
+  }catch(e){status=e==='empty'?'В таблице пока нет данных':e==='key'?'Неверный ключ':'Не получилось связаться с таблицей'}
+  busy=false;render();
+}
+
 const color=i=>`hsl(${[190,135,38,275,335,215,15,90][i%8]} 55% 45%)`;
 const sym=g=>({zn:'Zn',mg:'Mg',d:'D',se:'Se',i:'I'}[g.id]||esc(g.name.slice(0,2)));
 const total=(date,id)=>S.log.filter(e=>e.date===date).reduce((s,e)=>s+(e.v[id]||0)*e.g/100,0);
@@ -108,7 +126,7 @@ stat(){
   <h2>Дефицит: ${c.label}</h2>`+(!c.dates.length?'<small>За этот период нет записей.</small>':S.goals.map(g=>[g,g.target-avg(c,g)]).filter(x=>x[1]>.05).sort((a,b)=>b[1]/b[0].target-a[1]/a[0].target).map(([g,l])=>`<div class="row"><div class="grow">${esc(g.name)}</div><b class="del">−${fmt(l)} ${g.unit} (${Math.round(l/g.target*100)}%)</b></div>`).join('')||'<small>Все цели выполнены.</small>')},
 set(){
   return `<h1>Настройки</h1><h2>Цели на день</h2>`+S.goals.map(g=>`<div class="row" data-a="goal" data-id="${g.id}"><div class="grow">${esc(g.name)}</div><b>${fmt(g.target)} ${g.unit}</b></div>`).join('')+`<div class="btns"><button data-a="goal">Добавить цель</button></div>
-  <h2>Google Таблица</h2><label>Адрес веб-приложения Apps Script<input id="url" value="${esc(C.url)}" placeholder="https://script.google.com/…/exec"></label><label>Ключ<input id="key" value="${esc(C.key)}"></label><div class="btns"><button class="main" data-a="connect">Подключить</button></div><small>${status}</small>`}
+  <h2>Google Таблица</h2><label>Адрес веб-приложения Apps Script<input id="url" value="${esc(C.url)}" placeholder="https://script.google.com/…/exec"></label><label>Ключ<input id="key" value="${esc(C.key)}"></label><div class="btns"><button class="main" data-a="connect">Подключить</button></div><div class="btns"><button data-a="pull">Синхронизировать</button><button data-a="push">Выгрузить</button></div><small>«Синхронизировать» загружает данные из таблицы на телефон, «Выгрузить» записывает данные телефона в таблицу.</small><br><small>${status}</small>`}
 };
 function render(){
   $('#view').innerHTML=views[tab]();
@@ -121,7 +139,7 @@ const readProduct=old=>{const name=$('#name').value.trim();if(!name){alert('Вв
 function upsert(list,item){const i=list.findIndex(x=>x.id===item.id);i<0?list.push(item):list[i]=item}
 
 const actions={
-tab(id){tab=id;sel=null;render();scrollTo(0,0)},
+tab(id){tab=id;sel=null;render();$('#view').scrollTop=0},
 mode(id){mode=id;sel=null;render()},
 col(id){sel=+id;render()},
 close,
@@ -154,6 +172,10 @@ saveGoal(id){const name=$('#name').value.trim(),target=num($('#target').value);i
 dropGoal(id){if(!confirm('Удалить цель?'))return;S.goals=S.goals.filter(g=>g.id!==id);$('#modal').hidden=true;save()},
 connect(){if($('#url').value.trim()!==C.url)S.ts=0;C.url=$('#url').value.trim();C.key=$('#key').value.trim();keep('micro-cfg',C);status='Подключаюсь…';render();sync()}
 };
+actions.pull=()=>manual(false);
+actions.push=()=>manual(true);
+['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.id)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if($('#modal').hidden)render();sync()}});
 addEventListener('online',sync);
